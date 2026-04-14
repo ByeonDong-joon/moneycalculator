@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>복리 투자 계산기</title>
+<link href="https://fonts.googleapis.com/css2?family=Pretendard:wght@300;400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+:root{
+  --bg:#0f1117; --bg2:#181c27; --bg3:#1e2335; --bg4:#252b40;
+  --line:rgba(255,255,255,0.06); --line2:rgba(255,255,255,0.11);
+  --text:#e8ecf4; --text2:#8892a8; --text3:#4e566b;
+  --green:#0DB67A; --green-d:rgba(13,182,122,0.1); --green-g:rgba(13,182,122,0.22);
+  --amber:#F09A30; --amber-d:rgba(240,154,48,0.1);
+  --blue:#4F8AFF; --blue-d:rgba(79,138,255,0.1);
+  --r:10px; --r2:14px;
+  /* responsive spacings */
+  --gap:8px; --pad-v:14px; --pad-h:16px;
+  --ctrl-fs:15px; --lbl-fs:10px; --sum-fs:15px; --sum-total-fs:20px;
+  --inf-fs:14px; --rc-fs:14px; --chart-title-fs:11px;
+}
+
+html,body{
+  font-family:'Pretendard','Apple SD Gothic Neo',sans-serif;
+  background:var(--bg);color:var(--text);
+  height:100%;overflow:hidden;
+}
+body::after{
+  content:'';position:fixed;top:0;left:0;right:0;height:2px;z-index:200;
+  background:linear-gradient(90deg,var(--green),var(--amber),var(--blue));
+}
+
+/* ── Shell (공통 그리드) ── */
+.shell{
+  display:grid;
+  grid-template-rows:auto auto auto 1fr;
+  gap:var(--gap);
+  padding:var(--pad-v) var(--pad-h) 10px;
+  height:100vh;
+  max-width:1400px;
+  margin:0 auto;
+}
+
+/* ── row 1 ── */
+.inputs{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--gap);}
+.ctrl{background:var(--bg2);border:1px solid var(--line2);border-radius:var(--r);padding:10px 12px;}
+.ctrl-head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px;}
+.ctrl-lbl{font-size:var(--lbl-fs);color:var(--text2);letter-spacing:.04em;}
+.ctrl-val{font-size:var(--ctrl-fs);font-weight:500;color:var(--text);cursor:pointer;padding-bottom:1px;border-bottom:1px solid transparent;transition:border-color .15s;}
+.ctrl-val:hover{border-bottom-color:rgba(13,182,122,.4);}
+.ctrl-val.dbl-hint::after{content:' ✎';font-size:9px;opacity:.4;}
+.range-row{display:flex;justify-content:space-between;font-size:9.5px;color:var(--text3);margin-top:2px;}
+
+/* ── row 2: summary ── */
+.summary{background:var(--bg2);border:1px solid var(--line2);border-radius:var(--r2);padding:10px 16px;}
+.sum-cols{display:grid;grid-template-columns:1fr 1fr 1fr;margin-bottom:7px;}
+.sum-label{font-size:var(--lbl-fs);color:var(--text2);margin-bottom:2px;}
+.sum-val{font-size:var(--sum-fs);font-weight:500;}
+.sum-total{font-size:var(--sum-total-fs);}
+.pbar{height:5px;border-radius:100px;overflow:hidden;display:flex;background:rgba(255,255,255,0.07);margin-bottom:4px;}
+.pbar-p{height:100%;background:rgba(136,135,128,.4);transition:width .3s;}
+.pbar-i{height:100%;background:linear-gradient(90deg,#0DB67A,#1de0a3);transition:width .3s;}
+.pbar-labels{display:flex;justify-content:space-between;font-size:9.5px;margin-bottom:6px;}
+.chips{display:flex;flex-wrap:wrap;gap:4px;}
+.chip{font-size:9.5px;background:var(--green-d);border:1px solid rgba(13,182,122,.2);border-radius:100px;padding:2px 8px;color:var(--green);}
+
+/* ── row 3: inflation strip ── */
+.inf-strip{background:var(--bg2);border:1px solid var(--line2);border-radius:var(--r);padding:8px 16px;display:flex;align-items:center;gap:14px;}
+.sep{width:1px;height:24px;background:var(--line2);flex-shrink:0;}
+.inf-stat{flex-shrink:0;text-align:right;}
+.inf-stat .lbl{font-size:9.5px;color:var(--text2);margin-bottom:1px;}
+.inf-stat .val{font-size:var(--inf-fs);font-weight:500;}
+
+/* ── row 4: charts ── */
+.charts{display:grid;grid-template-columns:1.3fr 1fr;gap:10px;min-height:0;}
+.chart-card{background:var(--bg2);border:1px solid var(--line2);border-radius:var(--r2);padding:12px 14px;display:flex;flex-direction:column;gap:8px;min-height:0;}
+.chart-head{display:flex;justify-content:space-between;align-items:center;flex-shrink:0;}
+.chart-title{font-size:var(--chart-title-fs);font-weight:500;}
+.legend{display:flex;gap:10px;font-size:10px;color:var(--text2);}
+.legend span{display:flex;align-items:center;gap:4px;}
+.dot{width:8px;height:8px;border-radius:2px;display:inline-block;}
+.line-solid{width:12px;height:2px;border-radius:1px;display:inline-block;}
+.line-dash{width:12px;height:0;border-top:2px dashed;display:inline-block;vertical-align:middle;}
+.chart-wrap{flex:1;position:relative;min-height:0;}
+
+/* right panel */
+.right-panel{display:flex;flex-direction:column;gap:8px;}
+.mini-ctrls{display:grid;grid-template-columns:1fr 1fr;gap:6px;}
+.mini-ctrl{background:var(--bg3);border:1px solid var(--line);border-radius:8px;padding:7px 10px;}
+.mini-ctrl .ctrl-val{font-size:13px;}
+.result-cards{display:grid;grid-template-columns:1fr 1fr;gap:6px;}
+.result-card{background:var(--bg3);border-radius:8px;padding:9px 11px;}
+.result-card.blue{border-left:3px solid var(--blue);}
+.result-card.amber{border-left:3px solid var(--amber);}
+.rc-lbl{font-size:9.5px;color:var(--text2);margin-bottom:3px;}
+.rc-val{font-size:var(--rc-fs);font-weight:500;}
+.rc-sub{font-size:9px;color:var(--text3);margin-top:2px;}
+.rc-sub.amber{color:var(--amber);}
+.ret-legend{display:flex;gap:10px;font-size:9.5px;color:var(--text2);flex-shrink:0;}
+
+/* ── range slider ── */
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:3px;background:var(--bg4);border-radius:2px;outline:none;cursor:pointer;}
+input[type=range]::-webkit-slider-runnable-track{height:3px;border-radius:2px;background:linear-gradient(to right,var(--green) 0%,var(--green) var(--p,20%),var(--bg4) var(--p,20%));}
+input[type=range]::-moz-range-track{height:3px;border-radius:2px;background:var(--bg4);}
+input[type=range]::-moz-range-progress{height:3px;background:var(--green);border-radius:2px;}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border-radius:50%;background:var(--green);border:2px solid var(--bg);box-shadow:0 0 0 3px var(--green-g);margin-top:-5.5px;transition:box-shadow .15s;}
+input[type=range]:hover::-webkit-slider-thumb{box-shadow:0 0 0 5px var(--green-g);}
+input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;background:var(--green);border:2px solid var(--bg);}
+
+/* ── edit overlay ── */
+#edit-box{display:none;position:fixed;z-index:999;background:var(--bg2);border:1.5px solid var(--green);border-radius:12px;padding:12px 16px;box-shadow:0 8px 32px rgba(0,0,0,.5);min-width:200px;}
+#edit-box .e-lbl{font-size:10px;color:var(--text2);margin-bottom:6px;}
+#edit-box input{font-size:18px;font-weight:500;width:100%;border:none;background:transparent;outline:none;color:var(--text);font-family:inherit;}
+#edit-box .e-hint{font-size:9.5px;color:var(--text3);margin-top:6px;}
+
+/* ══════════════════════════════════════════
+   반응형: 태블릿 · 좁은 PC  (≤1024px)
+══════════════════════════════════════════ */
+@media(max-width:1024px) and (min-width:601px){
+  :root{--gap:7px;--pad-v:10px;--pad-h:12px;}
+  .charts{grid-template-columns:1fr 1fr;}
+}
+
+/* ══════════════════════════════════════════
+   반응형: 모바일 가로형 (landscape)
+   — 핵심: 왼쪽(입력/요약) + 오른쪽(차트) 2단, 한 화면 표시
+══════════════════════════════════════════ */
+@media(max-height:520px) and (orientation:landscape){
+  :root{
+    --gap:4px; --pad-v:6px; --pad-h:10px;
+    --lbl-fs:8.5px; --ctrl-fs:12px;
+    --sum-fs:12px; --sum-total-fs:15px;
+    --inf-fs:11px; --rc-fs:11px;
+    --chart-title-fs:10px;
+  }
+
+  html,body{overflow:hidden;}
+
+  /* shell → 2열: 왼쪽 컨트롤 영역(고정) + 오른쪽 차트 영역(flex) */
+  .shell{
+    grid-template-columns:300px 1fr;
+    grid-template-rows:auto auto auto 1fr;
+    height:100vh;
+    padding:var(--pad-v) var(--pad-h);
+    gap:var(--gap);
+    max-width:100%;
+    align-items:start;
+  }
+
+  /* 왼쪽 열: inputs(row1), summary(row2), inf-strip(row3) */
+  .inputs{
+    grid-column:1; grid-row:1;
+    grid-template-columns:repeat(2,1fr);
+    gap:4px;
+  }
+  .summary{
+    grid-column:1; grid-row:2;
+    padding:6px 10px;
+  }
+  .inf-strip{
+    grid-column:1; grid-row:3;
+    padding:5px 10px;
+    gap:8px;
+  }
+
+  /* 오른쪽 열: charts가 전체 높이 차지 */
+  .charts{
+    grid-column:2; grid-row:1/5;
+    grid-template-columns:1fr;
+    grid-template-rows:1fr 1fr;
+    gap:var(--gap);
+    height:calc(100vh - var(--pad-v)*2);
+    min-height:0;
+    align-self:stretch;
+  }
+
+  /* 공간 절약 */
+  .chips{display:none;}
+  .sum-cols{margin-bottom:4px;}
+  .pbar-labels{margin-bottom:2px;}
+  .inf-stat .lbl{font-size:8px;}
+  .sep{height:16px;}
+
+  .ctrl{padding:5px 8px;}
+  .ctrl-head{margin-bottom:4px;}
+  input[type=range]{height:2px;}
+  input[type=range]::-webkit-slider-thumb{width:11px;height:11px;margin-top:-4.5px;}
+  .range-row{font-size:8px;}
+
+  .chart-card{padding:7px 10px;gap:4px;}
+  .mini-ctrls{gap:4px;}
+  .mini-ctrl{padding:4px 7px;}
+  .result-cards{gap:4px;}
+  .result-card{padding:5px 7px;}
+  .rc-sub{font-size:8px;}
+  .ret-legend{font-size:8.5px;}
+}
+
+/* ══════════════════════════════════════════
+   반응형: 모바일 세로형 (portrait) ≤600px
+   — 세로 스크롤 허용
+══════════════════════════════════════════ */
+@media(max-width:600px) and (orientation:portrait){
+  :root{
+    --gap:7px; --pad-v:10px; --pad-h:10px;
+    --ctrl-fs:13px; --sum-fs:13px; --sum-total-fs:17px;
+    --inf-fs:12px; --rc-fs:12px;
+  }
+
+  html,body{overflow-y:auto;overflow-x:hidden;height:auto;}
+
+  .shell{
+    height:auto;
+    min-height:100vh;
+    grid-template-rows:auto auto auto auto;
+    padding-bottom:20px;
+  }
+
+  .inputs{grid-template-columns:repeat(2,1fr);}
+  .charts{grid-template-columns:1fr;gap:var(--gap);}
+  .chart-card{min-height:220px;}
+}
+
+/* ══════════════════════════════════════════
+   반응형: 일반 모바일 (≤900px, 기존 fallback)
+══════════════════════════════════════════ */
+@media(max-width:900px) and (min-width:601px) and (orientation:portrait){
+  .inputs{grid-template-columns:repeat(2,1fr);}
+  .charts{grid-template-columns:1fr;overflow-y:auto;}
+  body,html{overflow:auto;}
+}
+</style>
+</head>
+<body>
+
+<div id="edit-box">
+  <div class="e-lbl" id="e-lbl">값 입력</div>
+  <input id="e-inp" type="text" inputmode="decimal">
+  <div class="e-hint">Enter 확인 &nbsp;·&nbsp; Esc 취소 &nbsp;·&nbsp; ↑↓ 조절</div>
+</div>
+
+<div class="shell">
+
+  <!-- ROW 1 -->
+  <div class="inputs">
+    <div class="ctrl">
+      <div class="ctrl-head">
+        <span class="ctrl-lbl">초기 목돈</span>
+        <span class="ctrl-val dbl-hint" id="v-lump">3,000만</span>
+      </div>
+      <input type="range" id="r-lump" min="0" max="2000000000" step="10000000" value="30000000" oninput="onRange(this,'lump')">
+      <div class="range-row"><span>0</span><span>20억</span></div>
+    </div>
+    <div class="ctrl">
+      <div class="ctrl-head">
+        <span class="ctrl-lbl">월 적립액</span>
+        <span class="ctrl-val dbl-hint" id="v-monthly">30만</span>
+      </div>
+      <input type="range" id="r-monthly" min="0" max="10000000" step="50000" value="300000" oninput="onRange(this,'monthly')">
+      <div class="range-row"><span>0</span><span>1,000만</span></div>
+    </div>
+    <div class="ctrl">
+      <div class="ctrl-head">
+        <span class="ctrl-lbl">연 수익률</span>
+        <span class="ctrl-val dbl-hint" id="v-rate">7.0%</span>
+      </div>
+      <input type="range" id="r-rate" min="0.5" max="20" step="0.5" value="7" oninput="onRange(this,'rate')">
+      <div class="range-row"><span>0.5%</span><span>20%</span></div>
+    </div>
+    <div class="ctrl">
+      <div class="ctrl-head">
+        <span class="ctrl-lbl">투자 기간</span>
+        <span class="ctrl-val dbl-hint" id="v-years">20년</span>
+      </div>
+      <input type="range" id="r-years" min="1" max="40" step="1" value="20" oninput="onRange(this,'years')">
+      <div class="range-row"><span>1년</span><span>40년</span></div>
+    </div>
+  </div>
+
+  <!-- ROW 2 -->
+  <div class="summary">
+    <div class="sum-cols">
+      <div><div class="sum-label">납입 원금</div><div class="sum-val" id="s-principal">—</div></div>
+      <div style="text-align:center;"><div class="sum-label">이자 수익</div><div class="sum-val" id="s-interest" style="color:var(--green);">—</div></div>
+      <div style="text-align:right;"><div class="sum-label">최종 금액</div><div class="sum-val sum-total" id="s-total">—</div></div>
+    </div>
+    <div class="pbar"><div class="pbar-p" id="bar-p"></div><div class="pbar-i" id="bar-i"></div></div>
+    <div class="pbar-labels"><span id="bar-p-l" style="color:var(--text2);"></span><span id="bar-i-l" style="color:var(--green);"></span></div>
+    <div class="chips" id="chips"></div>
+  </div>
+
+  <!-- ROW 3 -->
+  <div class="inf-strip">
+    <span style="font-size:11px;font-weight:500;white-space:nowrap;">물가상승률</span>
+    <input type="range" id="r-inflation" min="1" max="10" step="0.5" value="3" style="flex:1;" oninput="onRange(this,'inflation')">
+    <span class="ctrl-val dbl-hint" id="v-inflation" style="color:var(--amber);font-size:14px;min-width:38px;text-align:right;">3.0%</span>
+    <div class="sep"></div>
+    <div class="inf-stat"><div class="lbl">현재 가치 (실질)</div><div class="val" id="s-real" style="color:var(--amber);">—</div></div>
+    <div class="sep"></div>
+    <div class="inf-stat"><div class="lbl">구매력 유지율</div><div class="val" id="s-power">—</div></div>
+  </div>
+
+  <!-- ROW 4 -->
+  <div class="charts">
+
+    <!-- growth chart -->
+    <div class="chart-card">
+      <div class="chart-head">
+        <span class="chart-title">자산 성장 곡선</span>
+        <div class="legend">
+          <span><span class="line-solid" style="background:#0DB67A;"></span>총자산</span>
+          <span><span class="line-dash" style="border-color:#8892a8;"></span>원금</span>
+          <span><span class="line-dash" style="border-color:#F09A30;"></span>실질가치</span>
+        </div>
+      </div>
+      <div class="chart-wrap"><canvas id="chart1"></canvas></div>
+    </div>
+
+    <!-- right panel -->
+    <div class="chart-card">
+      <div class="chart-head"><span class="chart-title">노후 인출 시뮬레이션</span></div>
+
+      <div class="mini-ctrls">
+        <div class="mini-ctrl">
+          <div class="ctrl-head">
+            <span class="ctrl-lbl">노후 수익률</span>
+            <span class="ctrl-val dbl-hint" id="v-ret-rate">3.0%</span>
+          </div>
+          <input type="range" id="r-ret-rate" min="0" max="10" step="0.5" value="3" oninput="onRange(this,'ret-rate')">
+          <div class="range-row"><span>0%</span><span>10%</span></div>
+        </div>
+        <div class="mini-ctrl">
+          <div class="ctrl-head">
+            <span class="ctrl-lbl">사용 기간</span>
+            <span class="ctrl-val dbl-hint" id="v-ret-years">30년</span>
+          </div>
+          <input type="range" id="r-ret-years" min="5" max="50" step="1" value="30" oninput="onRange(this,'ret-years')">
+          <div class="range-row"><span>5년</span><span>50년</span></div>
+        </div>
+      </div>
+
+      <div class="result-cards">
+        <div class="result-card blue">
+          <div class="rc-lbl">절대 균등 · 월</div>
+          <div class="rc-val" id="rc-abs">—</div>
+          <div class="rc-sub">매월 동일 금액</div>
+        </div>
+        <div class="result-card amber">
+          <div class="rc-lbl">실질 균등 · 초기 월</div>
+          <div class="rc-val" id="rc-real">—</div>
+          <div class="rc-sub amber" id="rc-real-end">—</div>
+        </div>
+      </div>
+
+      <div class="ret-legend">
+        <span style="display:flex;align-items:center;gap:4px;"><span class="dot" style="background:var(--blue);"></span>절대 균등 잔액</span>
+        <span style="display:flex;align-items:center;gap:4px;"><span class="dot" style="background:var(--amber);"></span>실질 균등 잔액</span>
+      </div>
+      <div class="chart-wrap" style="flex:1;"><canvas id="chart2"></canvas></div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+/* ══ CONFIG ══ */
+const CFG={
+  lump:      {min:0,   max:2000000000, step:10000000, unit:'won', lbl:'초기 목돈 (원 단위 입력)'},
+  monthly:   {min:0,   max:10000000,   step:50000,    unit:'won', lbl:'월 적립액 (원 단위 입력)'},
+  rate:      {min:0.5, max:20,         step:0.5,      unit:'pct', lbl:'연 수익률 (%)'},
+  years:     {min:1,   max:40,         step:1,        unit:'yr',  lbl:'투자 기간 (년)'},
+  inflation: {min:1,   max:10,         step:0.5,      unit:'pct', lbl:'물가상승률 (%)'},
+  'ret-rate':{min:0,   max:10,         step:0.5,      unit:'pct', lbl:'노후 수익률 (%)'},
+  'ret-years':{min:5,  max:50,         step:1,        unit:'yr',  lbl:'사용 기간 (년)'},
+};
+
+/* ══ FORMAT ══ */
+function fW(n){
+  n=Math.round(n);
+  if(n>=100000000){const u=Math.floor(n/100000000),m=Math.round((n%100000000)/10000);return m>0?u+'억 '+m.toLocaleString('ko-KR')+'만원':u+'억원';}
+  if(n>=10000)return Math.round(n/10000).toLocaleString('ko-KR')+'만원';
+  return n.toLocaleString('ko-KR')+'원';
+}
+function fS(n){
+  n=Math.round(n);
+  if(n>=100000000){const u=Math.floor(n/100000000),m=Math.round((n%100000000)/10000);return m>0?u+'억 '+m.toLocaleString('ko-KR')+'만':u+'억';}
+  if(n>=10000)return Math.round(n/10000).toLocaleString('ko-KR')+'만';
+  return n.toLocaleString('ko-KR');
+}
+function fC(n){return '₩'+Math.round(n).toLocaleString('ko-KR');}
+function yTick(v){if(v>=100000000)return(v/1e8).toFixed(0)+'억';if(v>=10000)return(v/10000).toFixed(0)+'만';return v;}
+
+function dispVal(k){
+  const v=rval(k),c=CFG[k];
+  if(c.unit==='won')return fS(v)||'0';
+  if(c.unit==='pct')return v.toFixed(1)+'%';
+  return v+'년';
+}
+function rval(k){return parseFloat(document.getElementById('r-'+k).value)||0;}
+
+/* ══ SLIDER FILL ══ */
+function fillSlider(el){
+  const min=parseFloat(el.min),max=parseFloat(el.max),val=parseFloat(el.value);
+  const p=((val-min)/(max-min)*100).toFixed(1)+'%';
+  el.style.setProperty('--p',p);
+}
+
+/* ══ ON RANGE INPUT ══ */
+function onRange(el,k){
+  fillSlider(el);
+  document.getElementById('v-'+k).textContent=dispVal(k);
+  go();
+}
+
+/* ══ DOUBLE-CLICK EDIT ══ */
+let eKey=null;
+const ebox=document.getElementById('edit-box');
+const einp=document.getElementById('e-inp');
+
+function openEdit(k,triggerEl){
+  eKey=k;
+  document.getElementById('e-lbl').textContent=CFG[k].lbl;
+  einp.value=rval(k);
+  const r=triggerEl.getBoundingClientRect();
+  let top=r.bottom+8,left=r.left;
+  if(left+210>window.innerWidth)left=window.innerWidth-216;
+  if(top+85>window.innerHeight)top=r.top-85;
+  ebox.style.top=top+'px';ebox.style.left=left+'px';
+  ebox.style.display='block';
+  einp.focus();einp.select();
+}
+
+function applyEdit(){
+  if(!eKey)return;
+  const c=CFG[eKey];
+  let v=parseFloat(einp.value.replace(/,/g,''));
+  if(isNaN(v))v=rval(eKey);
+  v=Math.max(c.min,Math.min(c.max,+(Math.round(v/c.step)*c.step).toFixed(4)));
+  document.getElementById('r-'+eKey).value=v;
+  fillSlider(document.getElementById('r-'+eKey));
+  document.getElementById('v-'+eKey).textContent=dispVal(eKey);
+  go();
+}
+function closeEdit(apply){if(apply)applyEdit();ebox.style.display='none';eKey=null;}
+
+einp.addEventListener('keydown',e=>{
+  const c=CFG[eKey];
+  if(e.key==='Enter'){e.preventDefault();closeEdit(true);}
+  else if(e.key==='Escape'){e.preventDefault();closeEdit(false);}
+  else if(e.key==='ArrowUp'){e.preventDefault();einp.value=Math.min(c.max,+(+(einp.value||0)+ c.step).toFixed(4));}
+  else if(e.key==='ArrowDown'){e.preventDefault();einp.value=Math.max(c.min,+(+(einp.value||0)-c.step).toFixed(4));}
+});
+einp.addEventListener('blur',()=>setTimeout(()=>{if(ebox.style.display!=='none')closeEdit(true);},150));
+document.addEventListener('click',e=>{if(ebox.style.display!=='none'&&!ebox.contains(e.target))closeEdit(true);});
+
+Object.keys(CFG).forEach(k=>{
+  const el=document.getElementById('v-'+k);
+  if(!el)return;
+  let lt=0;
+  el.addEventListener('dblclick',e=>{e.preventDefault();openEdit(k,el);});
+  el.addEventListener('touchend',e=>{const now=Date.now();if(now-lt<320){e.preventDefault();openEdit(k,el);}lt=now;});
+});
+
+/* ══ CALC ══ */
+function calcFV(lump,monthly,rate,years){
+  const r=rate/100/12,n=years*12;
+  const lFV=r===0?lump:lump*Math.pow(1+r,n);
+  const mFV=r===0?monthly*n:monthly*((Math.pow(1+r,n)-1)/r)*(1+r);
+  return lFV+mFV;
+}
+function pmtFix(pv,rr,ry){
+  const r=rr/100/12,n=ry*12;
+  if(r===0)return pv/n;
+  return pv*r/(1-Math.pow(1+r,-n));
+}
+function pmtReal(pv,rr,inf,ry){
+  const nom=Math.pow(1+rr/100,1/12)-1;
+  const im=Math.pow(1+inf/100,1/12)-1;
+  const rm=(1+nom)/(1+im)-1;
+  const n=ry*12;
+  if(Math.abs(rm)<1e-9)return pv/n;
+  const d=1-Math.pow(1+rm,-n);
+  return Math.abs(d)<1e-9?pv*rm:pv*rm/d;
+}
+function simBoth(fv,rr,inf,ry){
+  const mr=Math.pow(1+rr/100,1/12)-1;
+  const fp=pmtFix(fv,rr,ry),rs=pmtReal(fv,rr,inf,ry);
+  let bf=fv,br=fv;
+  const ls=['0년'],df=[Math.round(fv)],dr=[Math.round(fv)];
+  for(let y=1;y<=ry;y++){
+    for(let m=0;m<12;m++){
+      const k=(y-1)*12+m+1;
+      bf=Math.max(0,bf*(1+mr)-fp);
+      br=Math.max(0,br*(1+mr)-rs*Math.pow(1+inf/100,k/12));
+    }
+    ls.push(y+'년');df.push(Math.round(bf));dr.push(Math.round(br));
+  }
+  return{ls,df,dr};
+}
+
+/* ══ CHARTS ══ */
+let c1,c2;
+const cGrid={color:'rgba(255,255,255,0.05)'};
+const cTick={color:'#4e566b',font:{size:10}};
+const baseScales={
+  x:{grid:cGrid,ticks:{...cTick,autoSkip:true,maxTicksLimit:9}},
+  y:{grid:cGrid,ticks:{...cTick,callback:yTick}}
+};
+
+/* ══ MAIN RENDER ══ */
+function go(){
+  const lump=rval('lump'),monthly=rval('monthly'),rate=rval('rate'),years=rval('years');
+  const inf=rval('inflation'),rRate=rval('ret-rate'),rYears=rval('ret-years');
+
+  const principal=lump+monthly*years*12;
+  const fv=calcFV(lump,monthly,rate,years);
+  const pPct=fv>0?Math.round(principal/fv*100):0;
+  const realFV=fv/Math.pow(1+inf/100,years);
+  const power=fv>0?Math.round(realFV/fv*100):0;
+
+  document.getElementById('s-principal').textContent=fW(principal);
+  document.getElementById('s-interest').textContent='+'+fW(fv-principal);
+  document.getElementById('s-total').textContent=fW(fv);
+  document.getElementById('s-real').textContent=fW(realFV);
+  document.getElementById('s-power').textContent=power+'%';
+  document.getElementById('bar-p').style.width=pPct+'%';
+  document.getElementById('bar-i').style.width=(100-pPct)+'%';
+  document.getElementById('bar-p-l').textContent='원금 '+pPct+'%';
+  document.getElementById('bar-i-l').textContent='이자 '+(100-pPct)+'%';
+
+  // milestones
+  const mel=document.getElementById('chips');mel.innerHTML='';
+  [1000,5000,10000,50000,100000,500000,1000000,5000000].forEach(m=>{
+    const t=m*10000;if(t>fv*2.5)return;
+    let hy=null;for(let y=0;y<=years;y++){if(calcFV(lump,monthly,rate,y)>=t){hy=y;break;}}
+    if(hy===null)return;
+    const lbl=m>=10000?(m/10000).toLocaleString('ko-KR')+'억':m.toLocaleString('ko-KR')+'만';
+    const c=document.createElement('span');c.className='chip';c.textContent=lbl+'원→'+hy+'년';
+    mel.appendChild(c);
+  });
+
+  // growth chart
+  const gl=[],gT=[],gP=[],gR=[];
+  for(let y=0;y<=years;y++){
+    const tv=calcFV(lump,monthly,rate,y);
+    gl.push(y+'년');gT.push(Math.round(tv));
+    gP.push(Math.round(lump+monthly*y*12));
+    gR.push(Math.round(tv/Math.pow(1+inf/100,y)));
+  }
+  if(c1)c1.destroy();
+  c1=new Chart(document.getElementById('chart1'),{
+    type:'line',
+    data:{labels:gl,datasets:[
+      {label:'총 자산',data:gT,borderColor:'#0DB67A',backgroundColor:'rgba(13,182,122,0.07)',borderWidth:2,pointRadius:0,fill:true,tension:0.35},
+      {label:'납입 원금',data:gP,borderColor:'#8892a8',backgroundColor:'transparent',borderWidth:1.5,borderDash:[5,4],pointRadius:0,fill:false},
+      {label:'실질 가치',data:gR,borderColor:'#F09A30',backgroundColor:'transparent',borderWidth:1.5,borderDash:[4,3],pointRadius:0,fill:false,tension:0.35}
+    ]},
+    options:{responsive:true,maintainAspectRatio:false,
+      interaction:{mode:'index',intersect:false},
+      plugins:{legend:{display:false},tooltip:{backgroundColor:'#1e2335',borderColor:'rgba(255,255,255,0.1)',borderWidth:1,callbacks:{label:c=>' '+c.dataset.label+': '+fC(c.raw)}}},
+      scales:baseScales}
+  });
+
+  // retirement
+  const fixMo=pmtFix(fv,rRate,rYears);
+  const realMo=pmtReal(fv,rRate,inf,rYears);
+  document.getElementById('rc-abs').textContent=fW(Math.round(fixMo));
+  document.getElementById('rc-real').textContent=fW(Math.round(realMo));
+  document.getElementById('rc-real-end').textContent=rYears+'년차 → '+fW(Math.round(realMo*Math.pow(1+inf/100,rYears)));
+
+  const{ls,df,dr}=simBoth(fv,rRate,inf,rYears);
+  if(c2)c2.destroy();
+  c2=new Chart(document.getElementById('chart2'),{
+    type:'line',
+    data:{labels:ls,datasets:[
+      {label:'절대 균등 잔액',data:df,borderColor:'#4F8AFF',backgroundColor:'rgba(79,138,255,0.08)',borderWidth:2,pointRadius:0,fill:true,tension:0.3},
+      {label:'실질 균등 잔액',data:dr,borderColor:'#F09A30',backgroundColor:'rgba(240,154,48,0.08)',borderWidth:2,pointRadius:0,fill:true,tension:0.3}
+    ]},
+    options:{responsive:true,maintainAspectRatio:false,
+      interaction:{mode:'index',intersect:false},
+      plugins:{legend:{display:false},tooltip:{backgroundColor:'#1e2335',borderColor:'rgba(255,255,255,0.1)',borderWidth:1,callbacks:{label:c=>' '+c.dataset.label+': '+fC(c.raw)}}},
+      scales:{...baseScales,x:{...baseScales.x,ticks:{...baseScales.x.ticks,maxTicksLimit:7}}}}
+  });
+}
+
+// init slider fills
+document.querySelectorAll('input[type=range]').forEach(el=>fillSlider(el));
+go();
+</script>
+</body>
+</html>
