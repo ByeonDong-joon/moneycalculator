@@ -41,12 +41,14 @@ body::after{
   gap:var(--gap);
   padding:var(--pad-v) var(--pad-h) 32px;
   height:auto;
-  max-width:1400px;
+  width:100%;           /* 회전 시 너비 유동 대응 */
+  max-width:100%;       /* max-width 제한 제거 */
   margin:0 auto;
+  box-sizing:border-box;
 }
 
 /* ── row 1 ── */
-.inputs{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--gap);}
+.inputs{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--gap);width:100%;}
 .ctrl{background:var(--bg2);border:1px solid var(--line2);border-radius:var(--r);padding:10px 12px;}
 .ctrl-head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px;}
 .ctrl-lbl{font-size:var(--lbl-fs);color:var(--text2);letter-spacing:.04em;}
@@ -76,7 +78,7 @@ body::after{
 .inf-stat .val{font-size:var(--inf-fs);font-weight:500;}
 
 /* ── row 4: charts ── */
-.charts{display:grid;grid-template-columns:1.3fr 1fr;gap:10px;min-height:0;}
+.charts{display:grid;grid-template-columns:1.3fr 1fr;gap:10px;min-height:0;width:100%;}
 .chart-card{background:var(--bg2);border:1px solid var(--line2);border-radius:var(--r2);padding:12px 14px;display:flex;flex-direction:column;gap:8px;min-height:0;}
 .chart-head{display:flex;justify-content:space-between;align-items:center;flex-shrink:0;}
 .chart-title{font-size:var(--chart-title-fs);font-weight:500;}
@@ -145,6 +147,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
   .shell{
     grid-template-rows:auto auto auto 1fr;
     height:100vh;
+    max-width:1400px;   /* PC에서만 최대 너비 제한 */
     padding-bottom:10px;
   }
   .charts{grid-template-columns:1.3fr 1fr;}
@@ -293,8 +296,10 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
 <script>
 /* ══ CONFIG ══ */
 const CFG={
-  lump:      {min:0,   max:2000000000, step:10000000, unit:'won', lbl:'초기 목돈 (원 단위 입력)'},
-  monthly:   {min:0,   max:10000000,   step:50000,    unit:'won', lbl:'월 적립액 (원 단위 입력)'},
+  // min/max/step은 슬라이더가 사용하는 원(原) 단위
+  // unit:'man' → 더블탭 입력 시 만원 단위로 표시/입력
+  lump:      {min:0,   max:2000000000, step:10000000, unit:'man', lbl:'초기 목돈 (만원 단위 입력)', manStep:100},
+  monthly:   {min:0,   max:10000000,   step:50000,    unit:'man', lbl:'월 적립액 (만원 단위 입력)', manStep:5},
   rate:      {min:0.5, max:20,         step:0.5,      unit:'pct', lbl:'연 수익률 (%)'},
   years:     {min:1,   max:40,         step:1,        unit:'yr',  lbl:'투자 기간 (년)'},
   inflation: {min:1,   max:10,         step:0.5,      unit:'pct', lbl:'물가상승률 (%)'},
@@ -320,7 +325,7 @@ function yTick(v){if(v>=100000000)return(v/1e8).toFixed(0)+'억';if(v>=10000)ret
 
 function dispVal(k){
   const v=rval(k),c=CFG[k];
-  if(c.unit==='won')return fS(v)||'0';
+  if(c.unit==='man')return fS(v)||'0';
   if(c.unit==='pct')return v.toFixed(1)+'%';
   return v+'년';
 }
@@ -347,8 +352,10 @@ const einp=document.getElementById('e-inp');
 
 function openEdit(k,triggerEl){
   eKey=k;
-  document.getElementById('e-lbl').textContent=CFG[k].lbl;
-  einp.value=rval(k);
+  const c=CFG[k];
+  document.getElementById('e-lbl').textContent=c.lbl;
+  // 만원 단위: 원 → 만원 변환 후 표시
+  einp.value=c.unit==='man'?Math.round(rval(k)/10000):rval(k);
   const r=triggerEl.getBoundingClientRect();
   let top=r.bottom+8,left=r.left;
   if(left+210>window.innerWidth)left=window.innerWidth-216;
@@ -362,7 +369,9 @@ function applyEdit(){
   if(!eKey)return;
   const c=CFG[eKey];
   let v=parseFloat(einp.value.replace(/,/g,''));
-  if(isNaN(v))v=rval(eKey);
+  if(isNaN(v))v=c.unit==='man'?Math.round(rval(eKey)/10000):rval(eKey);
+  // 만원 단위 입력 → 원 단위로 환산
+  if(c.unit==='man') v=v*10000;
   v=Math.max(c.min,Math.min(c.max,+(Math.round(v/c.step)*c.step).toFixed(4)));
   document.getElementById('r-'+eKey).value=v;
   fillSlider(document.getElementById('r-'+eKey));
@@ -375,8 +384,19 @@ einp.addEventListener('keydown',e=>{
   const c=CFG[eKey];
   if(e.key==='Enter'){e.preventDefault();closeEdit(true);}
   else if(e.key==='Escape'){e.preventDefault();closeEdit(false);}
-  else if(e.key==='ArrowUp'){e.preventDefault();einp.value=Math.min(c.max,+(+(einp.value||0)+ c.step).toFixed(4));}
-  else if(e.key==='ArrowDown'){e.preventDefault();einp.value=Math.max(c.min,+(+(einp.value||0)-c.step).toFixed(4));}
+  else if(e.key==='ArrowUp'){
+    e.preventDefault();
+    // 만원 단위: step도 만원 기준으로 조정
+    const s=c.unit==='man'?(c.manStep||1):c.step;
+    const mx=c.unit==='man'?c.max/10000:c.max;
+    einp.value=Math.min(mx,+(+(einp.value||0)+s).toFixed(4));
+  }
+  else if(e.key==='ArrowDown'){
+    e.preventDefault();
+    const s=c.unit==='man'?(c.manStep||1):c.step;
+    const mn=c.unit==='man'?c.min/10000:c.min;
+    einp.value=Math.max(mn,+(+(einp.value||0)-s).toFixed(4));
+  }
 });
 einp.addEventListener('blur',()=>setTimeout(()=>{if(ebox.style.display!=='none')closeEdit(true);},150));
 document.addEventListener('click',e=>{if(ebox.style.display!=='none'&&!ebox.contains(e.target))closeEdit(true);});
